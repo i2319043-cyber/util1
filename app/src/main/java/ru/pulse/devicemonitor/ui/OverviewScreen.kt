@@ -273,7 +273,8 @@ private fun BatteryCard(snapshot: DeviceSnapshot, onClick: () -> Unit) {
     val warning = percent != null && percent <= 15
 
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = UiPalette.hero),
     ) {
@@ -412,7 +413,8 @@ private fun ResourceCard(
     val percent = DeviceMetrics.usagePercent(safeTotal, safeFree)
 
     Card(
-        modifier = modifier.clickable(role = Role.Button, onClick = onClick),
+        onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(23.dp),
         colors = CardDefaults.cardColors(containerColor = UiPalette.surface),
     ) {
