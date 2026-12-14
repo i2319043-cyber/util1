@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import ru.pulse.devicemonitor.domain.BatteryHealth
+import ru.pulse.devicemonitor.domain.BatteryPlug
+import ru.pulse.devicemonitor.domain.BatteryStatus
 import ru.pulse.devicemonitor.domain.DeviceMetrics
 import ru.pulse.devicemonitor.domain.DeviceSnapshot
 import ru.pulse.devicemonitor.domain.NetworkTransport
@@ -33,23 +35,27 @@ class DeviceMonitorRepository(context: Context) {
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         val batteryPercent = DeviceMetrics.batteryPercent(level, scale)
-        val status = battery?.getIntExtra(
+        val rawStatus = battery?.getIntExtra(
             BatteryManager.EXTRA_STATUS,
             BatteryManager.BATTERY_STATUS_UNKNOWN,
         ) ?: BatteryManager.BATTERY_STATUS_UNKNOWN
-        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
+        val batteryStatus = batteryStatus(rawStatus)
+        val isCharging = batteryStatus == BatteryStatus.CHARGING || batteryStatus == BatteryStatus.FULL
         val rawTemperature = battery?.getIntExtra(
             BatteryManager.EXTRA_TEMPERATURE,
             Int.MIN_VALUE,
         ) ?: Int.MIN_VALUE
-        val temperature = rawTemperature
-            .takeIf { it != Int.MIN_VALUE }
-            ?.div(10f)
+        val temperature = rawTemperature.takeIf { it != Int.MIN_VALUE }?.div(10f)
         val health = battery?.getIntExtra(
             BatteryManager.EXTRA_HEALTH,
             BatteryManager.BATTERY_HEALTH_UNKNOWN,
         ) ?: BatteryManager.BATTERY_HEALTH_UNKNOWN
+        val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+        val voltage = battery?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
+            ?.takeIf { it > 0 }
+        val technology = battery?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)
+            ?.takeIf { it.isNotBlank() }
+        val batteryManager = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
 
         val fileStats = StatFs(Environment.getDataDirectory().absolutePath)
         val storageTotal = fileStats.totalBytes.coerceAtLeast(0L)
@@ -60,6 +66,12 @@ class DeviceMonitorRepository(context: Context) {
         activityManager?.getMemoryInfo(memoryInfo)
         val ramTotal = memoryInfo.totalMem.coerceAtLeast(0L)
         val ramAvailable = memoryInfo.availMem.coerceIn(0L, ramTotal)
+        val networkManager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val networkMetered = if (networkManager?.activeNetwork == null) {
+            null
+        } else {
+            runCatching { networkManager.isActiveNetworkMetered }.getOrNull()
+        }
 
         return DeviceSnapshot(
             batteryPercent = batteryPercent,
@@ -78,6 +90,29 @@ class DeviceMonitorRepository(context: Context) {
             internetValidated = readInternetValidation(),
             sensors = readSensors(),
             sampledAt = System.currentTimeMillis(),
+            batteryStatus = batteryStatus,
+            batteryPlug = batteryPlug(plugged),
+            batteryVoltageMillivolts = voltage,
+            batteryTechnology = technology,
+            batteryChargeCounterMicroAh = readBatteryProperty(
+                batteryManager,
+                BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER,
+            ),
+            batteryCurrentNowMicroAmps = readBatteryProperty(
+                batteryManager,
+                BatteryManager.BATTERY_PROPERTY_CURRENT_NOW,
+            ),
+            batteryCurrentAverageMicroAmps = readBatteryProperty(
+                batteryManager,
+                BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE,
+            ),
+            batteryCycleCount = readBatteryCycleCount(batteryManager),
+            ramThresholdBytes = memoryInfo.threshold.coerceAtLeast(0L),
+            isLowMemory = memoryInfo.lowMemory,
+            networkMetered = networkMetered,
+            deviceBrand = Build.BRAND.orEmpty(),
+            deviceCodeName = Build.DEVICE.orEmpty(),
+            androidSecurityPatch = Build.VERSION.SECURITY_PATCH.orEmpty(),
         )
     }
 
@@ -132,6 +167,35 @@ class DeviceMonitorRepository(context: Context) {
         appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     } catch (_: SecurityException) {
         null
+    }
+
+    private fun readBatteryProperty(manager: BatteryManager?, property: Int): Int? = runCatching {
+        manager?.getIntProperty(property)
+    }.getOrNull()?.takeIf { it != Int.MIN_VALUE }
+
+    private fun readBatteryCycleCount(manager: BatteryManager?): Int? {
+        manager ?: return null
+        val property = runCatching {
+            BatteryManager::class.java.getField("BATTERY_PROPERTY_CYCLE_COUNT").getInt(null)
+        }.getOrNull() ?: return null
+        return readBatteryProperty(manager, property)?.takeIf { it >= 0 }
+    }
+
+    private fun batteryStatus(value: Int): BatteryStatus = when (value) {
+        BatteryManager.BATTERY_STATUS_CHARGING -> BatteryStatus.CHARGING
+        BatteryManager.BATTERY_STATUS_FULL -> BatteryStatus.FULL
+        BatteryManager.BATTERY_STATUS_DISCHARGING -> BatteryStatus.DISCHARGING
+        BatteryManager.BATTERY_STATUS_NOT_CHARGING -> BatteryStatus.NOT_CHARGING
+        else -> BatteryStatus.UNKNOWN
+    }
+
+    private fun batteryPlug(value: Int): BatteryPlug = when (value) {
+        0 -> BatteryPlug.NOT_CONNECTED
+        BatteryManager.BATTERY_PLUGGED_AC -> BatteryPlug.AC
+        BatteryManager.BATTERY_PLUGGED_USB -> BatteryPlug.USB
+        BatteryManager.BATTERY_PLUGGED_WIRELESS -> BatteryPlug.WIRELESS
+        8 -> BatteryPlug.DOCK
+        else -> BatteryPlug.UNKNOWN
     }
 
     private fun readNetworkCapabilities(): NetworkCapabilities? {

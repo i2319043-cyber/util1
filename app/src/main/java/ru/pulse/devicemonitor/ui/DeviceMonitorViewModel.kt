@@ -18,10 +18,12 @@ import kotlinx.coroutines.withContext
 import ru.pulse.devicemonitor.data.DeviceMonitorRepository
 import ru.pulse.devicemonitor.data.DeviceSample
 import ru.pulse.devicemonitor.data.HistoryRepository
+import ru.pulse.devicemonitor.data.MediaStorageRepository
 import ru.pulse.devicemonitor.data.MonitorDatabase
 import ru.pulse.devicemonitor.data.SettingsStore
 import ru.pulse.devicemonitor.data.UserSettings
 import ru.pulse.devicemonitor.domain.DeviceSnapshot
+import ru.pulse.devicemonitor.domain.MediaStorageSummary
 import ru.pulse.devicemonitor.worker.MonitorWorkScheduler
 
 
@@ -32,6 +34,12 @@ data class MonitorUiState(
     val hasRefreshError: Boolean = false,
 )
 
+data class MediaUsageUiState(
+    val summary: MediaStorageSummary? = null,
+    val isLoading: Boolean = false,
+    val hasError: Boolean = false,
+)
+
 class DeviceMonitorViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val repository = DeviceMonitorRepository(appContext)
@@ -39,12 +47,16 @@ class DeviceMonitorViewModel(application: Application) : AndroidViewModel(applic
     private val settingsStore = SettingsStore(appContext)
     private val database = MonitorDatabase.get(appContext)
     private val historyRepository = HistoryRepository(database)
+    private val mediaStorageRepository = MediaStorageRepository(appContext)
     private val refreshMutex = Mutex()
+    private val mediaRefreshMutex = Mutex()
 
     private val _uiState = MutableStateFlow(
         MonitorUiState(settings = settingsStore.read()),
     )
     val uiState: StateFlow<MonitorUiState> = _uiState.asStateFlow()
+    private val _mediaUsage = MutableStateFlow(MediaUsageUiState())
+    val mediaUsage: StateFlow<MediaUsageUiState> = _mediaUsage.asStateFlow()
 
     val historySamples: StateFlow<List<DeviceSample>> = historyRepository.observeRecent()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -91,6 +103,22 @@ class DeviceMonitorViewModel(application: Application) : AndroidViewModel(applic
         }
         if (!previous.saveHistory && safeSettings.saveHistory) {
             viewModelScope.launch { refresh() }
+        }
+    }
+
+    fun refreshMediaUsage() {
+        viewModelScope.launch {
+            mediaRefreshMutex.withLock {
+                _mediaUsage.value = _mediaUsage.value.copy(isLoading = true, hasError = false)
+                try {
+                    val summary = withContext(Dispatchers.IO) { mediaStorageRepository.readSummary() }
+                    _mediaUsage.value = MediaUsageUiState(summary = summary)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    _mediaUsage.value = _mediaUsage.value.copy(isLoading = false, hasError = true)
+                }
+            }
         }
     }
 

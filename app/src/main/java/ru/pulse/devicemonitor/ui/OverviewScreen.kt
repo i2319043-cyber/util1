@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +72,12 @@ internal fun OverviewScreen(
     hasRefreshError: Boolean,
     onRefresh: () -> Unit,
     onOpenReport: () -> Unit,
+    onOpenBattery: () -> Unit,
+    onOpenStorage: () -> Unit,
+    onOpenRam: () -> Unit,
+    onOpenNetwork: () -> Unit,
+    onOpenDevice: () -> Unit,
+    onOpenSensors: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -153,12 +161,17 @@ internal fun OverviewScreen(
             return@Column
         }
 
-        BatteryCard(currentSnapshot)
+        BatteryCard(currentSnapshot, onOpenBattery)
 
         Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
             SectionHeading(
                 title = stringResource(R.string.section_resources),
                 eyebrow = stringResource(R.string.section_usage),
+            )
+            Text(
+                text = stringResource(R.string.open_details_hint),
+                color = UiPalette.muted,
+                fontSize = 11.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ResourceCard(
@@ -167,6 +180,7 @@ internal fun OverviewScreen(
                     title = stringResource(R.string.storage),
                     total = currentSnapshot.storageTotalBytes,
                     free = currentSnapshot.storageFreeBytes,
+                    onClick = onOpenStorage,
                 )
                 ResourceCard(
                     modifier = Modifier.weight(1f),
@@ -174,6 +188,7 @@ internal fun OverviewScreen(
                     title = stringResource(R.string.ram),
                     total = currentSnapshot.ramTotalBytes,
                     free = currentSnapshot.ramAvailableBytes,
+                    onClick = onOpenRam,
                 )
             }
         }
@@ -183,7 +198,12 @@ internal fun OverviewScreen(
                 title = stringResource(R.string.section_device),
                 eyebrow = stringResource(R.string.section_details),
             )
-            DeviceDetailsCard(currentSnapshot)
+            DeviceDetailsCard(
+                snapshot = currentSnapshot,
+                onOpenNetwork = onOpenNetwork,
+                onOpenDevice = onOpenDevice,
+                onOpenSensors = onOpenSensors,
+            )
         }
 
         Row(
@@ -247,13 +267,13 @@ internal fun OverviewScreen(
 }
 
 @Composable
-private fun BatteryCard(snapshot: DeviceSnapshot) {
+private fun BatteryCard(snapshot: DeviceSnapshot, onClick: () -> Unit) {
     val percent = snapshot.batteryPercent
     val displayState = DeviceMetrics.batteryState(percent, snapshot.isCharging)
     val warning = percent != null && percent <= 15
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = UiPalette.hero),
     ) {
@@ -300,6 +320,11 @@ private fun BatteryCard(snapshot: DeviceSnapshot) {
                     )
                 }
             }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = UiPalette.heroMuted,
+            )
         }
     }
 }
@@ -377,6 +402,7 @@ private fun ResourceCard(
     title: String,
     total: Long,
     free: Long,
+    onClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val safeTotal = total.coerceAtLeast(0L)
@@ -386,7 +412,7 @@ private fun ResourceCard(
     val percent = DeviceMetrics.usagePercent(safeTotal, safeFree)
 
     Card(
-        modifier = modifier,
+        modifier = modifier.clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(23.dp),
         colors = CardDefaults.cardColors(containerColor = UiPalette.surface),
     ) {
@@ -408,11 +434,18 @@ private fun ResourceCard(
                 }
                 Text(
                     text = title,
+                    modifier = Modifier.weight(1f),
                     color = UiPalette.muted,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = UiPalette.muted,
+                    modifier = Modifier.size(18.dp),
                 )
             }
             Text(
@@ -487,7 +520,12 @@ private fun SectionHeading(title: String, eyebrow: String) {
 }
 
 @Composable
-private fun DeviceDetailsCard(snapshot: DeviceSnapshot) {
+private fun DeviceDetailsCard(
+    snapshot: DeviceSnapshot,
+    onOpenNetwork: () -> Unit,
+    onOpenDevice: () -> Unit,
+    onOpenSensors: () -> Unit,
+) {
     val context = LocalContext.current
     val network = stringResource(networkTransportString(snapshot.networkTransport))
     val internet = when (snapshot.internetValidated) {
@@ -513,10 +551,14 @@ private fun DeviceDetailsCard(snapshot: DeviceSnapshot) {
                 label = stringResource(R.string.network),
                 value = network,
                 icon = { Icon(Icons.Default.Wifi, contentDescription = null) },
+                onClick = onOpenNetwork,
             )
             Text(
                 text = internet,
-                modifier = Modifier.padding(start = 36.dp, bottom = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onOpenNetwork)
+                    .padding(start = 36.dp, bottom = 12.dp),
                 color = UiPalette.muted,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
@@ -525,16 +567,19 @@ private fun DeviceDetailsCard(snapshot: DeviceSnapshot) {
             DetailRow(
                 label = stringResource(R.string.device_model),
                 value = fullModel,
+                onClick = onOpenDevice,
             )
             DetailDivider()
             DetailRow(
                 label = stringResource(R.string.android_label),
                 value = stringResource(R.string.android_version, snapshot.androidRelease, snapshot.apiLevel),
+                onClick = onOpenDevice,
             )
             DetailDivider()
             DetailRow(
                 label = stringResource(R.string.sensor_count),
                 value = stringResource(R.string.sensor_count_value, snapshot.sensors.size),
+                onClick = onOpenSensors,
             )
         }
     }
@@ -545,9 +590,11 @@ private fun DetailRow(
     label: String,
     value: String,
     icon: @Composable (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
 ) {
+    val rowModifier = onClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier
     Row(
-        modifier = Modifier
+        modifier = rowModifier
             .fillMaxWidth()
             .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -574,6 +621,14 @@ private fun DetailRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        if (onClick != null) {
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = UiPalette.muted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

@@ -9,6 +9,23 @@ enum class BatteryHealth {
     UNKNOWN,
 }
 
+enum class BatteryStatus {
+    CHARGING,
+    FULL,
+    DISCHARGING,
+    NOT_CHARGING,
+    UNKNOWN,
+}
+
+enum class BatteryPlug {
+    NOT_CONNECTED,
+    AC,
+    USB,
+    WIRELESS,
+    DOCK,
+    UNKNOWN,
+}
+
 enum class NetworkTransport {
     WIFI,
     CELLULAR,
@@ -29,6 +46,25 @@ data class SensorInfo(
     val resolution: Float,
 )
 
+data class MediaCategoryUsage(
+    val hasAccess: Boolean = false,
+    val itemCount: Int = 0,
+    val sizeBytes: Long = 0L,
+)
+
+data class MediaStorageSummary(
+    val photos: MediaCategoryUsage = MediaCategoryUsage(),
+    val videos: MediaCategoryUsage = MediaCategoryUsage(),
+    val audio: MediaCategoryUsage = MediaCategoryUsage(),
+    val visualAccessLimited: Boolean = false,
+) {
+    val hasAnyAccess: Boolean
+        get() = photos.hasAccess || videos.hasAccess || audio.hasAccess
+
+    val hasAllAccess: Boolean
+        get() = photos.hasAccess && videos.hasAccess && audio.hasAccess
+}
+
 data class DeviceSnapshot(
     val batteryPercent: Int?,
     val isCharging: Boolean,
@@ -46,6 +82,20 @@ data class DeviceSnapshot(
     val internetValidated: Boolean?,
     val sensors: List<SensorInfo>,
     val sampledAt: Long,
+    val batteryStatus: BatteryStatus = BatteryStatus.UNKNOWN,
+    val batteryPlug: BatteryPlug = BatteryPlug.UNKNOWN,
+    val batteryVoltageMillivolts: Int? = null,
+    val batteryTechnology: String? = null,
+    val batteryChargeCounterMicroAh: Int? = null,
+    val batteryCurrentNowMicroAmps: Int? = null,
+    val batteryCurrentAverageMicroAmps: Int? = null,
+    val batteryCycleCount: Int? = null,
+    val ramThresholdBytes: Long = 0L,
+    val isLowMemory: Boolean = false,
+    val networkMetered: Boolean? = null,
+    val deviceBrand: String = "",
+    val deviceCodeName: String = "",
+    val androidSecurityPatch: String = "",
 )
 
 enum class BatteryDisplayState {

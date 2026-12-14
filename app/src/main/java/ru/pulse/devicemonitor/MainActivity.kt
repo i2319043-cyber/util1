@@ -2,10 +2,14 @@ package ru.pulse.devicemonitor
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -55,9 +59,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import ru.pulse.devicemonitor.data.MediaStoragePermissions
 import ru.pulse.devicemonitor.data.UserSettings
 import ru.pulse.devicemonitor.domain.AlertKind
 import ru.pulse.devicemonitor.domain.AppTheme
+import ru.pulse.devicemonitor.ui.DeviceDetail
+import ru.pulse.devicemonitor.ui.DeviceDetailScreen
 import ru.pulse.devicemonitor.ui.DeviceMonitorViewModel
 import ru.pulse.devicemonitor.ui.DiagnosticReportDialog
 import ru.pulse.devicemonitor.ui.HistoryScreen
@@ -98,12 +105,14 @@ private val destinations = listOf(
 private fun PulseApp(monitorViewModel: DeviceMonitorViewModel = viewModel()) {
     val uiState by monitorViewModel.uiState.collectAsStateWithLifecycle()
     val samples by monitorViewModel.historySamples.collectAsStateWithLifecycle()
+    val mediaUsage by monitorViewModel.mediaUsage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var currentScreen by rememberSaveable { mutableStateOf(AppScreen.OVERVIEW) }
+    var selectedDetail by rememberSaveable { mutableStateOf<DeviceDetail?>(null) }
     var showReport by rememberSaveable { mutableStateOf(false) }
     var pendingAlert by remember { mutableStateOf<AlertKind?>(null) }
     var notificationDenied by rememberSaveable { mutableStateOf(false) }
@@ -119,6 +128,30 @@ private fun PulseApp(monitorViewModel: DeviceMonitorViewModel = viewModel()) {
             notificationDenied = true
         }
         pendingAlert = null
+    }
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        monitorViewModel.refreshMediaUsage()
+    }
+
+    BackHandler(enabled = selectedDetail != null) { selectedDetail = null }
+
+    fun openDetail(detail: DeviceDetail) {
+        selectedDetail = detail
+        if (detail == DeviceDetail.STORAGE) monitorViewModel.refreshMediaUsage()
+    }
+
+    fun requestMediaAccess() {
+        mediaPermissionLauncher.launch(MediaStoragePermissions.requestedPermissions())
+    }
+
+    fun openSystemSettings(action: String) {
+        try {
+            context.startActivity(Intent(action))
+        } catch (_: ActivityNotFoundException) {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
     }
 
     fun toggleAlert(alert: AlertKind, enabled: Boolean) {
@@ -218,7 +251,10 @@ private fun PulseApp(monitorViewModel: DeviceMonitorViewModel = viewModel()) {
                         destinations.forEach { destination ->
                             NavigationBarItem(
                                 selected = currentScreen == destination.screen,
-                                onClick = { currentScreen = destination.screen },
+                                onClick = {
+                                    selectedDetail = null
+                                    currentScreen = destination.screen
+                                },
                                 icon = {
                                     androidx.compose.material3.Icon(
                                         imageVector = destination.icon,
@@ -238,13 +274,45 @@ private fun PulseApp(monitorViewModel: DeviceMonitorViewModel = viewModel()) {
                         .padding(innerPadding),
                 ) {
                     when (currentScreen) {
-                        AppScreen.OVERVIEW -> OverviewScreen(
-                            snapshot = uiState.snapshot,
-                            isRefreshing = uiState.isRefreshing,
-                            hasRefreshError = uiState.hasRefreshError,
-                            onRefresh = { coroutineScope.launch { monitorViewModel.refresh() } },
-                            onOpenReport = { showReport = true },
-                        )
+                        AppScreen.OVERVIEW -> {
+                            val detail = selectedDetail
+                            val snapshot = uiState.snapshot
+                            if (detail == null || snapshot == null) {
+                                OverviewScreen(
+                                    snapshot = snapshot,
+                                    isRefreshing = uiState.isRefreshing,
+                                    hasRefreshError = uiState.hasRefreshError,
+                                    onRefresh = { coroutineScope.launch { monitorViewModel.refresh() } },
+                                    onOpenReport = { showReport = true },
+                                    onOpenBattery = { openDetail(DeviceDetail.BATTERY) },
+                                    onOpenStorage = { openDetail(DeviceDetail.STORAGE) },
+                                    onOpenRam = { openDetail(DeviceDetail.RAM) },
+                                    onOpenNetwork = { openDetail(DeviceDetail.NETWORK) },
+                                    onOpenDevice = { openDetail(DeviceDetail.DEVICE) },
+                                    onOpenSensors = {
+                                        selectedDetail = null
+                                        currentScreen = AppScreen.SENSORS
+                                    },
+                                )
+                            } else {
+                                DeviceDetailScreen(
+                                    detail = detail,
+                                    snapshot = snapshot,
+                                    mediaUsage = mediaUsage,
+                                    isRefreshing = uiState.isRefreshing,
+                                    onBack = { selectedDetail = null },
+                                    onRefresh = { coroutineScope.launch { monitorViewModel.refresh() } },
+                                    onRequestMediaAccess = ::requestMediaAccess,
+                                    onRefreshMediaUsage = monitorViewModel::refreshMediaUsage,
+                                    onOpenApplicationSettings = {
+                                        openSystemSettings(Settings.ACTION_APPLICATION_SETTINGS)
+                                    },
+                                    onOpenNetworkSettings = {
+                                        openSystemSettings(Settings.ACTION_WIFI_SETTINGS)
+                                    },
+                                )
+                            }
+                        }
 
                         AppScreen.HISTORY -> HistoryScreen(
                             enabled = uiState.settings.saveHistory,
