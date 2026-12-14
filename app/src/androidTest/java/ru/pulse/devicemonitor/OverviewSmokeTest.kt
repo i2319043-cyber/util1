@@ -1,6 +1,6 @@
 package ru.pulse.devicemonitor
 
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,9 +17,9 @@ class OverviewSmokeTest {
     @Test
     fun overviewAndNavigationRenderInCurrentLocale() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        composeRule.onNodeWithText(context.getString(R.string.overview_title)).assertExists()
-        composeRule.onNodeWithText(context.getString(R.string.tab_history)).assertExists()
-        composeRule.onNodeWithText(context.getString(R.string.tab_sensors)).assertExists()
-        composeRule.onNodeWithText(context.getString(R.string.tab_settings)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.overview_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tab_history)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tab_sensors)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tab_settings)).assertIsDisplayed()
     }
 }
