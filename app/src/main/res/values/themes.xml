@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.PulseDeviceMonitor" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#A9E65A</item>
+        <item name="android:windowBackground">#F3F5F0</item>
+        <item name="android:statusBarColor">#F3F5F0</item>
+        <item name="android:navigationBarColor">#F3F5F0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>
