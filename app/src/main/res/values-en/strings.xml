@@ -207,7 +207,7 @@
     <string name="ram_low_memory_warning">Android reports low memory.</string>
     <string name="ram_normal_state">Android is not currently reporting critically low memory.</string>
     <string name="ram_management_title">Memory management</string>
-    <string name="ram_management_note">Android manages RAM automatically. Regular apps cannot safely clear other apps' memory; force-clearing can slow the device. If needed, stop apps in system settings.</string>
+    <string name="ram_management_note">Android manages RAM automatically. Regular apps cannot safely clear other apps’ memory; force-clearing can slow the device. If needed, stop apps in system settings.</string>
     <string name="ram_open_app_settings">Open app settings</string>
 
     <string name="network_detail_title">Network</string>
