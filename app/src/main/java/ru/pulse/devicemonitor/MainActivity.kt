@@ -9,7 +9,6 @@ import android.os.Build
 import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,7 +23,9 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -33,6 +34,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -101,6 +103,7 @@ private val destinations = listOf(
     NavigationDestination(AppScreen.SETTINGS, R.string.tab_settings, Icons.Default.Settings),
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PulseApp(monitorViewModel: DeviceMonitorViewModel = viewModel()) {
     val uiState by monitorViewModel.uiState.collectAsStateWithLifecycle()
@@ -134,8 +137,6 @@ private fun PulseApp(monitorViewModel: DeviceMonitorViewModel = viewModel()) {
     ) {
         monitorViewModel.refreshMediaUsage()
     }
-
-    BackHandler(enabled = selectedDetail != null) { selectedDetail = null }
 
     fun openDetail(detail: DeviceDetail) {
         selectedDetail = detail
@@ -275,42 +276,47 @@ private fun PulseApp(monitorViewModel: DeviceMonitorViewModel = viewModel()) {
                 ) {
                     when (currentScreen) {
                         AppScreen.OVERVIEW -> {
+                            OverviewScreen(
+                                snapshot = uiState.snapshot,
+                                isRefreshing = uiState.isRefreshing,
+                                hasRefreshError = uiState.hasRefreshError,
+                                onRefresh = { coroutineScope.launch { monitorViewModel.refresh() } },
+                                onOpenReport = { showReport = true },
+                                onOpenBattery = { openDetail(DeviceDetail.BATTERY) },
+                                onOpenStorage = { openDetail(DeviceDetail.STORAGE) },
+                                onOpenRam = { openDetail(DeviceDetail.RAM) },
+                                onOpenNetwork = { openDetail(DeviceDetail.NETWORK) },
+                                onOpenDevice = { openDetail(DeviceDetail.DEVICE) },
+                                onOpenSensors = {
+                                    selectedDetail = null
+                                    currentScreen = AppScreen.SENSORS
+                                },
+                            )
                             val detail = selectedDetail
                             val snapshot = uiState.snapshot
-                            if (detail == null || snapshot == null) {
-                                OverviewScreen(
-                                    snapshot = snapshot,
-                                    isRefreshing = uiState.isRefreshing,
-                                    hasRefreshError = uiState.hasRefreshError,
-                                    onRefresh = { coroutineScope.launch { monitorViewModel.refresh() } },
-                                    onOpenReport = { showReport = true },
-                                    onOpenBattery = { openDetail(DeviceDetail.BATTERY) },
-                                    onOpenStorage = { openDetail(DeviceDetail.STORAGE) },
-                                    onOpenRam = { openDetail(DeviceDetail.RAM) },
-                                    onOpenNetwork = { openDetail(DeviceDetail.NETWORK) },
-                                    onOpenDevice = { openDetail(DeviceDetail.DEVICE) },
-                                    onOpenSensors = {
-                                        selectedDetail = null
-                                        currentScreen = AppScreen.SENSORS
-                                    },
-                                )
-                            } else {
-                                DeviceDetailScreen(
-                                    detail = detail,
-                                    snapshot = snapshot,
-                                    mediaUsage = mediaUsage,
-                                    isRefreshing = uiState.isRefreshing,
-                                    onBack = { selectedDetail = null },
-                                    onRefresh = { coroutineScope.launch { monitorViewModel.refresh() } },
-                                    onRequestMediaAccess = ::requestMediaAccess,
-                                    onRefreshMediaUsage = monitorViewModel::refreshMediaUsage,
-                                    onOpenApplicationSettings = {
-                                        openSystemSettings(Settings.ACTION_APPLICATION_SETTINGS)
-                                    },
-                                    onOpenNetworkSettings = {
-                                        openSystemSettings(Settings.ACTION_WIFI_SETTINGS)
-                                    },
-                                )
+                            if (detail != null && snapshot != null) {
+                                ModalBottomSheet(
+                                    onDismissRequest = { selectedDetail = null },
+                                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                                    containerColor = UiPalette.canvas,
+                                ) {
+                                    DeviceDetailScreen(
+                                        detail = detail,
+                                        snapshot = snapshot,
+                                        mediaUsage = mediaUsage,
+                                        isRefreshing = uiState.isRefreshing,
+                                        onBack = { selectedDetail = null },
+                                        onRefresh = { coroutineScope.launch { monitorViewModel.refresh() } },
+                                        onRequestMediaAccess = ::requestMediaAccess,
+                                        onRefreshMediaUsage = monitorViewModel::refreshMediaUsage,
+                                        onOpenApplicationSettings = {
+                                            openSystemSettings(Settings.ACTION_APPLICATION_SETTINGS)
+                                        },
+                                        onOpenNetworkSettings = {
+                                            openSystemSettings(Settings.ACTION_WIFI_SETTINGS)
+                                        },
+                                    )
+                                }
                             }
                         }
 
