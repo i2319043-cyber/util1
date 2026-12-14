@@ -29,7 +29,23 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Run unit tests and build APKs
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+        shell: bash
+        run: |
+          set +e
+          ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest > "$RUNNER_TEMP/pulse-gradle.log" 2>&1
+          result=$?
+          tail -n 120 "$RUNNER_TEMP/pulse-gradle.log"
+          if [ "$result" -ne 0 ]; then
+            diagnostics=$(grep -E '(^e: |^w: |(^|[[:space:]])error:|FAILURE:|What went wrong:|Execution failed for task|Could not resolve|Could not find|Could not get resource|Unresolved reference|Compilation error|AssertionError|Expected:|Actual:|^> Task .* FAILED)' "$RUNNER_TEMP/pulse-gradle.log" || true)
+            if [ -z "$diagnostics" ]; then diagnostics=$(tail -n 20 "$RUNNER_TEMP/pulse-gradle.log"); fi
+            printf '%s\n' "$diagnostics" | tail -n 20 | while IFS= read -r line; do
+              escaped=${line//'%'/'%25'}
+              escaped=${escaped//$'\r'/'%0D'}
+              escaped=${escaped//$'\n'/'%0A'}
+              printf '::error title=Gradle failure::%s\n' "$escaped"
+            done
+          fi
+          exit "$result"
 
       - name: Publish debug APK artifact
         uses: actions/upload-artifact@v7
